@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración de Cyber Café</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons REMOVIDO -->
+    <style>
+        /* Configuración de la fuente Inter */
+        body { font-family: 'Inter', sans-serif; background-color: #e2e8f0; /* Slate 200 para contraste suave */ }
+        /* Estilos base para la tarjeta de la computadora: Fondo blanco con borde de color */
+        .computer-card {
+            transition: all 0.3s ease-in-out;
+            cursor: pointer;
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.05); /* Sombra suave */
+            background-color: #ffffff;
+        }
+
+        /* Colores de Estado Mejorados (basados en el borde) */
+        .occupied-style {
+            border: 3px solid #ef4444; /* Red 500 */
+        }
+        .free-style {
+            border: 3px solid #10b981; /* Green 500 */
+        }
+        .locked-style {
+            border: 3px solid #f97316; /* Orange 600 */
+        }
+        .computer-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10">
+
+    <div class="max-w-7xl mx-auto bg-white p-6 md:p-10 rounded-2xl shadow-xl">
+        <h1 class="text-4xl font-extrabold text-indigo-700 mb-2 border-b pb-2">
+            Control de Cyber Café
+        </h1>
+        <p class="text-lg text-gray-600 mb-8">
+            Tarifa: <span class="font-semibold text-indigo-600">$12.50</span> por hora.
+        </p>
+
+        <!-- Contenedor para las tarjetas de las computadoras -->
+        <div id="computers-container" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+            <!-- Las tarjetas de las computadoras se insertarán aquí por JavaScript -->
+        </div>
+
+        <!-- Modal para Iniciar/Detener/Bloquear Sesión y Ver Costo -->
+        <div id="session-modal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden items-center justify-center p-4 z-50 transition-opacity duration-300">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 space-y-6 transform transition-transform duration-300 scale-95" id="modal-content">
+                <h2 id="modal-title" class="text-2xl font-bold text-gray-900 border-b pb-3"></h2>
+
+                <!-- Controles de Sesión OCUPADA -->
+                <div id="occupied-controls" class="space-y-4 hidden">
+                    <div class="flex justify-between items-center bg-gray-100 p-4 rounded-lg">
+                        <p class="text-lg text-gray-700 font-medium">Tiempo en uso:</p>
+                        <p id="time-display" class="text-3xl md:text-4xl font-mono font-extrabold text-red-600">00:00:00</p>
+                    </div>
+
+                    <div class="flex justify-between items-center bg-green-50 p-4 rounded-lg">
+                        <p class="text-lg text-gray-700 font-medium">Costo acumulado:</p>
+                        <p id="cost-display" class="text-3xl md:text-4xl font-mono font-extrabold text-green-700">$0.00</p>
+                    </div>
+
+                    <button id="stop-session-btn" class="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-lg shadow-md transition duration-150 flex items-center justify-center space-x-2">
+                        <span class="text-xl">🛑</span>
+                        <span>Detener Sesión y Cobrar</span>
+                    </button>
+                </div>
+
+                <!-- Controles de Sesión LIBRE o BLOQUEADA -->
+                <div id="free-or-locked-controls" class="space-y-4 hidden">
+                    <p id="pc-status-message" class="text-lg font-medium"></p>
+                    
+                    <!-- Botones de Acción Principal -->
+                    <div class="flex flex-col space-y-3">
+                        <button id="start-session-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg shadow-md transition duration-150 flex items-center justify-center space-x-2 disabled:bg-gray-400">
+                            <span class="text-xl">▶️</span>
+                            <span>Iniciar Sesión (Prender)</span>
+                        </button>
+                        
+                        <button id="lock-unlock-btn" class="w-full py-3 rounded-lg shadow-md transition duration-150 font-semibold flex items-center justify-center space-x-2">
+                            <span id="lock-icon" class="text-xl">🔒</span>
+                            <span id="lock-text">Bloquear PC</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-2 border-t mt-4">
+                    <button id="close-modal-btn" class="text-gray-600 hover:text-gray-800 font-medium py-2 px-4 rounded-lg transition duration-150">
+                        Cerrar
+                    </button>
+                </div>
+
+                <!-- Vista de Cobro (se muestra al detener sesión) -->
+                <div id="checkout-view" class="space-y-4 hidden p-4 border-l-4 border-blue-500 rounded-r-lg bg-blue-50">
+                    <h3 class="text-xl font-bold text-blue-700 flex items-center space-x-2">
+                         <span class="text-2xl">🧾</span>
+                         <span>Ticket de Cobro</span>
+                    </h3>
+                    <p class="text-lg"><span class="font-semibold text-gray-600">Tiempo Total:</span> <span id="checkout-time" class="font-mono font-bold text-gray-800"></span></p>
+                    <p class="text-lg"><span class="font-semibold text-gray-600">Costo Total:</span> <span id="checkout-cost" class="font-mono text-3xl font-extrabold text-green-700"></span></p>
+                    <p class="text-sm text-gray-500">Sesión finalizada y PC marcada como LIBRE.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Importaciones de Firebase (Firestore y Auth)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, query, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Configuración inicial
+        setLogLevel('Debug');
+        const HOURLY_RATE = 12.50; // Tarifa por hora en pesos
+        const NUM_COMPUTERS = 10;
+        const MILLISECONDS_PER_HOUR = 3600000; // Milisegundos en una hora
+
+        // Variables globales (accesibles globalmente en el script module)
+        let app, db, auth, userId;
+        let timers = {}; // Para almacenar los IDs de setTimeout para cada computadora
+        let currentComputerId = null; // Para rastrear qué computadora está abierta en el modal
+
+        // --- FUNCIONES DE UTILIDAD ---
+
+        // Convierte milisegundos a formato HH:MM:SS
+        const msToHMS = (ms) => {
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+
+            const pad = (num) => String(num).padStart(2, '0');
+
+            return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+        };
+
+        // Calcula el costo total basado en el tiempo transcurrido (en ms)
+        const calculateCost = (ms) => {
+            const hours = ms / MILLISECONDS_PER_HOUR;
+            const cost = hours * HOURLY_RATE;
+            return cost.toFixed(2);
+        };
+
+        // --- RENDERIZADO DE LA UI ---
+
+        // Crea el HTML para una sola tarjeta de computadora
+        const createComputerCard = (id, data) => {
+            const status = data.status; // 'free', 'occupied', 'locked'
+            let statusClass, statusText, timeDisplay, emoji, textColorClass;
+
+            switch (status) {
+                case 'occupied':
+                    statusClass = 'occupied-style';
+                    statusText = 'OCUPADA';
+                    emoji = '🔴💻'; // Indicador visual de ocupada
+                    textColorClass = 'text-red-600';
+                    timeDisplay = `<p class="text-lg font-mono font-bold mt-2 text-gray-900" id="card-time-${id}">--:--:--</p>`;
+                    break;
+                case 'locked':
+                    statusClass = 'locked-style';
+                    statusText = 'BLOQUEADA';
+                    emoji = '🔒'; // Indicador visual de bloqueada
+                    textColorClass = 'text-orange-600';
+                    timeDisplay = `<p class="text-sm text-gray-500 mt-2">Fuera de servicio</p>`;
+                    break;
+                case 'free':
+                default:
+                    statusClass = 'free-style';
+                    statusText = 'LIBRE';
+                    emoji = '🟢✅'; // Indicador visual de libre
+                    textColorClass = 'text-green-600';
+                    timeDisplay = `<p class="text-sm text-gray-500 mt-2">Lista para iniciar</p>`;
+                    break;
+            }
+
+            return `
+                <div id="computer-${id}" data-id="${id}" class="computer-card ${statusClass} p-5 text-center transform hover:scale-[1.02] shadow-lg">
+                    <div class="text-4xl mb-2">
+                        ${emoji}
+                    </div>
+                    <h3 class="text-3xl font-extrabold text-gray-900">PC ${id}</h3>
+                    <p class="text-xl font-semibold mt-1 ${textColorClass}">
+                        ${statusText}
+                    </p>
+                    ${timeDisplay}
+                </div>
+            `;
+        };
+
+        // Renderiza todas las computadoras
+        const renderComputers = (computersData) => {
+            const container = document.getElementById('computers-container');
+            let html = '';
+            // Asegurarse de renderizar las 10 PCs
+            const orderedStates = {};
+            for(let i = 1; i <= NUM_COMPUTERS; i++) {
+                orderedStates[i] = computersData[i] || { id: i, status: 'free', startTime: null };
+            }
+
+            for (let i = 1; i <= NUM_COMPUTERS; i++) {
+                html += createComputerCard(i, orderedStates[i]);
+            }
+            container.innerHTML = html;
+
+            // Añadir event listeners a las tarjetas
+            document.querySelectorAll('.computer-card').forEach(card => {
+                card.onclick = () => openModal(parseInt(card.dataset.id));
+            });
+        };
+
+        // Actualiza el tiempo y costo en el display del modal (se llama cada segundo)
+        const updateTimeAndCostDisplay = (startTime) => {
+            if (!startTime) return;
+            const now = Date.now();
+            const elapsedMs = now - startTime;
+
+            document.getElementById('time-display').textContent = msToHMS(elapsedMs);
+            document.getElementById('cost-display').textContent = `$${calculateCost(elapsedMs)}`;
+
+            // Actualizar la tarjeta en el fondo también (si existe)
+            const cardTimeEl = document.getElementById(`card-time-${currentComputerId}`);
+            if (cardTimeEl) {
+                cardTimeEl.textContent = msToHMS(elapsedMs);
+            }
+        };
+
+        // Inicia el temporizador para una computadora específica
+        const startTimer = (id, startTime) => {
+            if (timers[id]) {
+                clearTimeout(timers[id]);
+            }
+
+            const tick = () => {
+                // Actualizar la tarjeta siempre
+                const cardTimeEl = document.getElementById(`card-time-${id}`);
+                if (cardTimeEl) {
+                    const elapsedMs = Date.now() - startTime;
+                    cardTimeEl.textContent = msToHMS(elapsedMs);
+                }
+
+                // Si es la computadora activa en el modal, actualizar el modal
+                if (id === currentComputerId) {
+                    updateTimeAndCostDisplay(startTime);
+                }
+
+                timers[id] = setTimeout(tick, 1000);
+            };
+
+            tick();
+        };
+
+        // Detiene el temporizador y limpia
+        const stopTimer = (id) => {
+            if (timers[id]) {
+                clearTimeout(timers[id]);
+                delete timers[id];
+            }
+        };
+
+        // --- LÓGICA DEL MODAL ---
+
+        // Abre el modal para una computadora
+        const openModal = (id) => {
+            currentComputerId = id;
+            const modal = document.getElementById('session-modal');
+            const title = document.getElementById('modal-title');
+            const occupiedControls = document.getElementById('occupied-controls');
+            const freeOrLockedControls = document.getElementById('free-or-locked-controls');
+            const checkoutView = document.getElementById('checkout-view');
+            const startBtn = document.getElementById('start-session-btn');
+            const lockUnlockBtn = document.getElementById('lock-unlock-btn');
+            const pcStatusMessage = document.getElementById('pc-status-message');
+            const lockText = document.getElementById('lock-text');
+            const lockIcon = document.getElementById('lock-icon');
+
+            const currentState = computerStates[id];
+            const status = currentState ? currentState.status : 'free';
+
+            title.innerHTML = `PC ${id} - Gestión de Sesión <span class="text-sm font-normal text-gray-500">(${status.toUpperCase()})</span>`;
+            checkoutView.classList.add('hidden'); // Ocultar vista de cobro
+
+            if (status === 'occupied') {
+                // Mostrar controles de ocupada
+                occupiedControls.classList.remove('hidden');
+                freeOrLockedControls.classList.add('hidden');
+                // Forzar actualización de displays
+                if (currentState.startTime) {
+                    updateTimeAndCostDisplay(currentState.startTime);
+                }
+            } else {
+                // Mostrar controles de libre o bloqueada
+                occupiedControls.classList.add('hidden');
+                freeOrLockedControls.classList.remove('hidden');
+
+                if (status === 'free') {
+                    pcStatusMessage.textContent = "Esta computadora está libre y lista para usarse.";
+                    startBtn.disabled = false;
+                    startBtn.classList.remove('disabled:bg-gray-400');
+                    
+                    // Configurar botón para BLOQUEAR
+                    lockText.textContent = 'Bloquear PC (Mantenimiento)';
+                    lockUnlockBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700', 'bg-green-600', 'hover:bg-green-700', 'text-white');
+                    lockUnlockBtn.classList.add('bg-amber-600', 'hover:bg-amber-700', 'text-white');
+                    lockUnlockBtn.onclick = lockComputer;
+
+                    // Actualizar ícono a Candado Cerrado (Bloquear)
+                    lockIcon.textContent = '🔒';
+
+                } else if (status === 'locked') {
+                    pcStatusMessage.textContent = "Esta computadora está bloqueada y fuera de servicio.";
+                    startBtn.disabled = true;
+                    startBtn.classList.add('disabled:bg-gray-400');
+
+                    // Configurar botón para DESBLOQUEAR
+                    lockText.textContent = 'Desbloquear PC';
+                    lockUnlockBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700', 'bg-green-600', 'hover:bg-green-700', 'text-white');
+                    lockUnlockBtn.classList.add('bg-green-600', 'hover:bg-green-700', 'text-white');
+                    lockUnlockBtn.onclick = unlockComputer;
+
+                    // Actualizar ícono a Candado Abierto (Desbloquear)
+                    lockIcon.textContent = '🔓';
+                }
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('modal-content').classList.remove('scale-95');
+        };
+
+        // Cierra el modal
+        const closeModal = () => {
+            const modal = document.getElementById('session-modal');
+            document.getElementById('modal-content').classList.add('scale-95');
+            // Usar setTimeout para permitir la transición CSS
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                currentComputerId = null;
+            }, 300);
+        };
+
+        // --- LÓGICA DE FIREBASE Y SESIÓN ---
+
+        let computerStates = {}; // Almacenará el estado de las 10 computadoras
+
+        // Ruta de la colección pública
+        const getCollectionPath = () => {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            return `artifacts/${appId}/public/data/cybercafe_pcs`;
+        };
+
+        // Función para inicializar el estado en Firestore si no existe
+        const initializeFirestore = async () => {
+            const collectionRef = collection(db, getCollectionPath());
+
+            for (let i = 1; i <= NUM_COMPUTERS; i++) {
+                const docRef = doc(collectionRef, `pc_${i}`);
+                try {
+                    await setDoc(docRef, {
+                        id: i,
+                        status: 'free', // 'free', 'occupied', 'locked'
+                        startTime: null
+                    }, { merge: true });
+                } catch (error) {
+                    console.error(`Error al inicializar PC ${i}:`, error);
+                }
+            }
+        };
+
+        // Maneja la acción de iniciar sesión (prender computadora)
+        const startSession = async () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'free') return;
+
+            const collectionRef = collection(db, getCollectionPath());
+            const docRef = doc(collectionRef, `pc_${currentComputerId}`);
+
+            try {
+                await updateDoc(docRef, {
+                    status: 'occupied',
+                    startTime: Date.now()
+                });
+                closeModal();
+            } catch (error) {
+                console.error("Error al iniciar sesión:", error);
+            }
+        };
+
+        // Maneja la acción de detener sesión y cobrar (apagar computadora)
+        const stopSession = async () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'occupied') return;
+
+            const collectionRef = collection(db, getCollectionPath());
+            const docRef = doc(collectionRef, `pc_${currentComputerId}`);
+            const startTime = computerStates[currentComputerId].startTime;
+
+            if (startTime) {
+                const elapsedMs = Date.now() - startTime;
+                const totalTime = msToHMS(elapsedMs);
+                const totalCost = calculateCost(elapsedMs);
+
+                // Mostrar ticket de cobro
+                document.getElementById('occupied-controls').classList.add('hidden');
+                document.getElementById('checkout-time').textContent = totalTime;
+                document.getElementById('checkout-cost').textContent = `$${totalCost}`;
+                document.getElementById('checkout-view').classList.remove('hidden');
+
+                // Actualizar Firestore para liberar la PC
+                try {
+                    await updateDoc(docRef, {
+                        status: 'free',
+                        startTime: null
+                    });
+                } catch (error) {
+                    console.error("Error al detener sesión:", error);
+                }
+            }
+        };
+
+        // Nueva función para bloquear una PC
+        const lockComputer = async () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'free') return;
+
+            const collectionRef = collection(db, getCollectionPath());
+            const docRef = doc(collectionRef, `pc_${currentComputerId}`);
+
+            try {
+                await updateDoc(docRef, { status: 'locked' });
+                closeModal();
+            } catch (error) {
+                console.error("Error al bloquear PC:", error);
+            }
+        };
+
+        // Nueva función para desbloquear una PC
+        const unlockComputer = async () => {
+            if (!currentComputerId || computerStates[currentComputerId].status !== 'locked') return;
+
+            const collectionRef = collection(db, getCollectionPath());
+            const docRef = doc(collectionRef, `pc_${currentComputerId}`);
+
+            try {
+                await updateDoc(docRef, { status: 'free' });
+                closeModal();
+            } catch (error) {
+                console.error("Error al desbloquear PC:", error);
+            }
+        };
+
+        // Listener en tiempo real de Firestore
+        const setupFirestoreListener = () => {
+            const collectionRef = collection(db, getCollectionPath());
+            const q = query(collectionRef);
+
+            onSnapshot(q, (snapshot) => {
+                let needsRender = false;
+
+                snapshot.docChanges().forEach(change => {
+                    const data = change.doc.data();
+                    const id = data.id;
+
+                    // Si el estado de la PC cambió, forzar re-renderizado
+                    if (JSON.stringify(computerStates[id]) !== JSON.stringify(data)) {
+                        needsRender = true;
+                    }
+
+                    // Detener o iniciar temporizadores locales
+                    if (data.status === 'occupied' && data.startTime) {
+                        startTimer(id, data.startTime);
+                    } else {
+                        stopTimer(id);
+                    }
+
+                    // Actualizar el estado global
+                    computerStates[id] = data;
+                });
+
+                if (needsRender) {
+                    // Ordenar el objeto computerStates y renderizar
+                    const orderedStates = {};
+                    for(let i = 1; i <= NUM_COMPUTERS; i++) {
+                        orderedStates[i] = computerStates[i];
+                    }
+                    renderComputers(orderedStates);
+
+                    // Si el modal está abierto, forzar su re-apertura para actualizar controles
+                    if (currentComputerId) {
+                        // Re-abrir solo si la PC activa fue la que cambió
+                        if (snapshot.docChanges().some(c => c.doc.data().id === currentComputerId)) {
+                            // Usar un pequeño delay para que la transición de cerrado no interfiera
+                            setTimeout(() => { openModal(currentComputerId); }, 50);
+                        }
+                    }
+                }
+            }, (error) => {
+                console.error("Error en onSnapshot:", error);
+            });
+        };
+
+        // --- INICIALIZACIÓN DE LA APLICACIÓN ---
+
+        const initializeAppAndAuth = async () => {
+            try {
+                // 1. Configuración de Firebase
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // 2. Autenticación
+                if (typeof __initial_auth_token !== 'undefined') {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // 3. Listener de Autenticación
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("Usuario autenticado. ID:", userId);
+
+                        // 4. Inicializar Firestore y escuchar cambios
+                        initializeFirestore();
+                        setupFirestoreListener();
+
+                        // 5. Asignar Event Listeners a Botones del Modal
+                        document.getElementById('close-modal-btn').onclick = closeModal;
+                        document.getElementById('start-session-btn').onclick = startSession;
+                        document.getElementById('stop-session-btn').onclick = stopSession;
+                        // Los event listeners de lock/unlock se asignan dinámicamente en openModal
+                    } else {
+                        console.log("No hay usuario autenticado.");
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error durante la inicialización:", error);
+            }
+        };
+
+        // Iniciar la aplicación al cargar la ventana
+        window.onload = initializeAppAndAuth;
+
+    </script>
+</body>
+</html>
